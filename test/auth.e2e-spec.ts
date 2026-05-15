@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { type TestApp, createTestApp, truncateAll } from './helpers/app';
+import { type TestApp, createTestApp, truncateAll, v1 } from './helpers/app';
 
 const validUser = {
   email: 'alice@example.com',
@@ -26,7 +26,7 @@ describe('AuthController (e2e)', () => {
   describe('POST /auth/register', () => {
     it('cria user, retorna tokens e grava AuditLog CREATE com userId próprio', async () => {
       const res = await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
 
@@ -54,38 +54,38 @@ describe('AuthController (e2e)', () => {
 
     it('rejeita senha curta com 400', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send({ ...validUser, password: 'short' })
         .expect(400);
     });
 
     it('rejeita campo extra com 400 (forbidNonWhitelisted)', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send({ ...validUser, role: 'admin' })
         .expect(400);
     });
 
     it('rejeita email duplicado com 409', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
 
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send({ ...validUser, username: 'alice2' })
         .expect(409);
     });
 
     it('rejeita username duplicado com 409', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
 
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send({ ...validUser, email: 'other@example.com' })
         .expect(409);
     });
@@ -94,14 +94,14 @@ describe('AuthController (e2e)', () => {
   describe('POST /auth/login', () => {
     beforeEach(async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
     });
 
     it('emite tokens com credenciais válidas', async () => {
       const res = await request(ctx.app.getHttpServer())
-        .post('/auth/login')
+        .post(v1('/auth/login'))
         .send({ email: validUser.email, password: validUser.password })
         .expect(200);
 
@@ -111,14 +111,14 @@ describe('AuthController (e2e)', () => {
 
     it('retorna 401 com senha errada', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/login')
+        .post(v1('/auth/login'))
         .send({ email: validUser.email, password: 'errada-mesmo' })
         .expect(401);
     });
 
     it('retorna 401 com email inexistente', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/login')
+        .post(v1('/auth/login'))
         .send({ email: 'naoexiste@example.com', password: 'password123' })
         .expect(401);
     });
@@ -127,12 +127,12 @@ describe('AuthController (e2e)', () => {
   describe('POST /auth/refresh', () => {
     it('emite novos tokens com refresh válido', async () => {
       const reg = await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
 
       const res = await request(ctx.app.getHttpServer())
-        .post('/auth/refresh')
+        .post(v1('/auth/refresh'))
         .send({ refreshToken: reg.body.refreshToken })
         .expect(200);
 
@@ -142,7 +142,7 @@ describe('AuthController (e2e)', () => {
 
     it('retorna 401 com refresh token forjado', async () => {
       await request(ctx.app.getHttpServer())
-        .post('/auth/refresh')
+        .post(v1('/auth/refresh'))
         .send({
           refreshToken:
             'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ4In0.invalida',
@@ -153,17 +153,19 @@ describe('AuthController (e2e)', () => {
 
   describe('POST /auth/logout', () => {
     it('exige token (401 sem auth)', async () => {
-      await request(ctx.app.getHttpServer()).post('/auth/logout').expect(401);
+      await request(ctx.app.getHttpServer())
+        .post(v1('/auth/logout'))
+        .expect(401);
     });
 
     it('retorna 204 com token válido', async () => {
       const reg = await request(ctx.app.getHttpServer())
-        .post('/auth/register')
+        .post(v1('/auth/register'))
         .send(validUser)
         .expect(201);
 
       await request(ctx.app.getHttpServer())
-        .post('/auth/logout')
+        .post(v1('/auth/logout'))
         .set('Authorization', `Bearer ${reg.body.accessToken}`)
         .expect(204);
     });

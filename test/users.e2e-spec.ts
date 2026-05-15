@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { type TestApp, createTestApp, truncateAll } from './helpers/app';
+import { type TestApp, createTestApp, truncateAll, v1 } from './helpers/app';
 
 const validUser = {
   email: 'bob@example.com',
@@ -13,7 +13,7 @@ async function registerAndGetToken(ctx: TestApp): Promise<{
   userId: string;
 }> {
   const res = await request(ctx.app.getHttpServer())
-    .post('/auth/register')
+    .post(v1('/auth/register'))
     .send(validUser)
     .expect(201);
 
@@ -41,14 +41,14 @@ describe('UsersController (e2e)', () => {
 
   describe('GET /users/me', () => {
     it('retorna 401 sem token', async () => {
-      await request(ctx.app.getHttpServer()).get('/users/me').expect(401);
+      await request(ctx.app.getHttpServer()).get(v1('/users/me')).expect(401);
     });
 
     it('retorna user autenticado sem passwordHash', async () => {
       const { accessToken } = await registerAndGetToken(ctx);
 
       const res = await request(ctx.app.getHttpServer())
-        .get('/users/me')
+        .get(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(200);
 
@@ -62,7 +62,7 @@ describe('UsersController (e2e)', () => {
 
     it('retorna 401 com token forjado', async () => {
       await request(ctx.app.getHttpServer())
-        .get('/users/me')
+        .get(v1('/users/me'))
         .set('Authorization', 'Bearer naoeumtokenvalido')
         .expect(401);
     });
@@ -73,7 +73,7 @@ describe('UsersController (e2e)', () => {
       const { accessToken, userId } = await registerAndGetToken(ctx);
 
       const res = await request(ctx.app.getHttpServer())
-        .patch('/users/me')
+        .patch(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ bio: 'amo jogos' })
         .expect(200);
@@ -98,7 +98,7 @@ describe('UsersController (e2e)', () => {
       const { accessToken } = await registerAndGetToken(ctx);
 
       await request(ctx.app.getHttpServer())
-        .patch('/users/me')
+        .patch(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ email: 'novo@example.com' })
         .expect(400);
@@ -108,7 +108,7 @@ describe('UsersController (e2e)', () => {
       const { accessToken } = await registerAndGetToken(ctx);
 
       const res = await request(ctx.app.getHttpServer())
-        .patch('/users/me')
+        .patch(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ avatarUrl: 'https://example.com/a.png' })
         .expect(200);
@@ -120,7 +120,7 @@ describe('UsersController (e2e)', () => {
       const { accessToken } = await registerAndGetToken(ctx);
 
       await request(ctx.app.getHttpServer())
-        .patch('/users/me')
+        .patch(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ avatarUrl: 'isso-nao-e-url' })
         .expect(400);
@@ -132,7 +132,7 @@ describe('UsersController (e2e)', () => {
       const { accessToken, userId } = await registerAndGetToken(ctx);
 
       await request(ctx.app.getHttpServer())
-        .delete('/users/me')
+        .delete(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(204);
 
@@ -152,13 +152,13 @@ describe('UsersController (e2e)', () => {
       const { accessToken } = await registerAndGetToken(ctx);
 
       await request(ctx.app.getHttpServer())
-        .delete('/users/me')
+        .delete(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(204);
 
       // Token ainda é válido (stateless, 15min), mas o user não aparece mais
       await request(ctx.app.getHttpServer())
-        .get('/users/me')
+        .get(v1('/users/me'))
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(404);
     });

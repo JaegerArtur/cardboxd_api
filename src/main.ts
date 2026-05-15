@@ -1,8 +1,9 @@
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
+const API_VERSION = '1';
 const SWAGGER_PATH = 'docs';
 
 async function bootstrap() {
@@ -14,6 +15,10 @@ async function bootstrap() {
       transform: true,
     }),
   );
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: API_VERSION,
+  });
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('CardBoxd API')
@@ -28,9 +33,9 @@ async function bootstrap() {
   await app.listen(port, '0.0.0.0');
 
   const logger = new Logger('Bootstrap');
-  logger.log(`API rodando em:`);
-  logger.log(`  - http://localhost:${port}`);
-  logger.log(`  - http://0.0.0.0:${port}`);
+  logger.log(`API (v${API_VERSION}) rodando em:`);
+  logger.log(`  - http://localhost:${port}/v${API_VERSION}`);
+  logger.log(`  - http://0.0.0.0:${port}/v${API_VERSION}`);
   logger.log(`Swagger docs:`);
   logger.log(`  - http://localhost:${port}/${SWAGGER_PATH}`);
 }

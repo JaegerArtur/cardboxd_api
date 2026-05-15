@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { type TestApp, createTestApp, truncateAll } from './helpers/app';
 
-describe('AppController (e2e)', () => {
+describe('Health (e2e)', () => {
   let ctx: TestApp;
 
   beforeAll(async () => {
@@ -16,10 +16,10 @@ describe('AppController (e2e)', () => {
     await ctx.close();
   });
 
-  it('GET / é público e responde Hello World!', async () => {
-    await request(ctx.app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('GET /health responde { status: "ok" } sem versionamento', async () => {
+    const res = await request(ctx.app.getHttpServer())
+      .get('/health')
+      .expect(200);
+    expect(res.body).toEqual({ status: 'ok' });
   });
 });

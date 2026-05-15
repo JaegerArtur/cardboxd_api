@@ -4,7 +4,6 @@ import { APP_GUARD } from '@nestjs/core';
 import type { Request } from 'express';
 import { ClsModule, type ClsService } from 'nestjs-cls';
 import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { CLS_IP, CLS_UA } from './common/cls/cls-keys';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -32,6 +31,6 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
+  providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
 export class AppModule {}

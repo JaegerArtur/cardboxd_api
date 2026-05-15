@@ -1,4 +1,8 @@
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import {
+  ValidationPipe,
+  VersioningType,
+  type INestApplication,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { AppModule } from '../../src/app.module';
@@ -8,6 +12,13 @@ export interface TestApp {
   prisma: PrismaService;
   close: () => Promise<void>;
 }
+
+/**
+ * Prefixa rotas com /v1. Quando v2 entrar em cena, basta criar `v2()`
+ * pros novos specs — v1 continua existindo intacto em /v1.
+ */
+export const v1 = (path: string): string =>
+  `/v1${path.startsWith('/') ? path : `/${path}`}`;
 
 export async function createTestApp(): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({
@@ -22,6 +33,10 @@ export async function createTestApp(): Promise<TestApp> {
       transform: true,
     }),
   );
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: '1',
+  });
   await app.init();
 
   const prisma = app.get(PrismaService);

@@ -101,9 +101,9 @@ API sobe em `http://localhost:8080` (porta configurável via `PORT` no `.env`).
 Ao subir, os logs mostram:
 
 ```
-[Bootstrap] API rodando em:
-[Bootstrap]   - http://localhost:8080
-[Bootstrap]   - http://0.0.0.0:8080
+[Bootstrap] API (v1) rodando em:
+[Bootstrap]   - http://localhost:8080/v1
+[Bootstrap]   - http://0.0.0.0:8080/v1
 [Bootstrap] Swagger docs:
 [Bootstrap]   - http://localhost:8080/docs
 ```
@@ -145,18 +145,24 @@ Todas as rotas exigem JWT no header `Authorization: Bearer <token>`, exceto as m
 
 | Método | Rota | Público | Body | Retorno |
 |---|---|---|---|---|
-| POST | `/auth/register` | sim | `{email, username, password, displayName}` | `{accessToken, refreshToken, tokenType, expiresIn}` |
-| POST | `/auth/login` | sim | `{email, password}` | mesmo do register |
-| POST | `/auth/refresh` | sim | `{refreshToken}` | novos tokens |
-| POST | `/auth/logout` | não | — | 204 (stateless: cliente descarta tokens) |
+| POST | `/v1/auth/register` | sim | `{email, username, password, displayName}` | `{accessToken, refreshToken, tokenType, expiresIn}` |
+| POST | `/v1/auth/login` | sim | `{email, password}` | mesmo do register |
+| POST | `/v1/auth/refresh` | sim | `{refreshToken}` | novos tokens |
+| POST | `/v1/auth/logout` | não | — | 204 (stateless: cliente descarta tokens) |
 
 ### Users
 
 | Método | Rota | Body | Retorno |
 |---|---|---|---|
-| GET | `/users/me` | — | user autenticado (sem `passwordHash`) |
-| PATCH | `/users/me` | `{displayName?, bio?, avatarUrl?}` | user atualizado |
-| DELETE | `/users/me` | — | 204 (soft delete — seta `deletedAt`) |
+| GET | `/v1/users/me` | — | user autenticado (sem `passwordHash`) |
+| PATCH | `/v1/users/me` | `{displayName?, bio?, avatarUrl?}` | user atualizado |
+| DELETE | `/v1/users/me` | — | 204 (soft delete — seta `deletedAt`) |
+
+### Health
+
+| Método | Rota | Versionamento | Retorno |
+|---|---|---|---|
+| GET | `/health` | **neutro** (sem `/v1`) | `{ status: 'ok' }` — útil pra load balancer / k8s probes |
 
 ## Auditoria automática
 
@@ -180,21 +186,21 @@ Com o servidor rodando em `localhost:8080`:
 
 ```bash
 # 1. Register
-TOKENS=$(curl -s -X POST http://localhost:8080/auth/register \
+TOKENS=$(curl -s -X POST http://localhost:8080/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"a@a.com","username":"alice","password":"password123","displayName":"Alice"}')
 ACCESS=$(echo $TOKENS | jq -r .accessToken)
 
 # 2. /users/me (autenticado)
-curl -s http://localhost:8080/users/me -H "Authorization: Bearer $ACCESS" | jq
+curl -s http://localhost:8080/v1/users/me -H "Authorization: Bearer $ACCESS" | jq
 
 # 3. Atualizar bio
-curl -s -X PATCH http://localhost:8080/users/me \
+curl -s -X PATCH http://localhost:8080/v1/users/me \
   -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
   -d '{"bio":"amo jogos"}' | jq
 
 # 4. Soft delete
-curl -i -X DELETE http://localhost:8080/users/me -H "Authorization: Bearer $ACCESS"
+curl -i -X DELETE http://localhost:8080/v1/users/me -H "Authorization: Bearer $ACCESS"
 ```
 
 ## Inspecionar o banco — Prisma Studio
@@ -232,6 +238,24 @@ npm run db:studio:test -- -p 5556
 | `npm run format` | prettier em `src/` e `test/` |
 
 Os scripts `:test` usam o helper `scripts/with-test-db.js`, que carrega o `.env`, troca `DATABASE_URL` por `TEST_DATABASE_URL` e dispara o comando do Prisma com `spawn` (herda IO direto, sem buffering quebrado pra processos longos como o Studio).
+
+## Versionamento
+
+A API usa **URI versioning** do NestJS — todas as rotas vivem sob `/v{N}`. Por padrão, controllers entram em **v1** sem precisar de configuração adicional (`enableVersioning({ defaultVersion: '1' })` no `main.ts`).
+
+### Como evoluir pra v2
+
+Quando uma rota precisar mudar de forma breaking:
+
+1. **Crie um controller paralelo** com `@Controller({ path: 'auth', version: '2' })`. Ele responde em `/v2/auth/...`. O v1 fica intacto.
+2. **V1 e V2 coexistem** — clientes antigos continuam usando `/v1`, novos clientes migram pra `/v2` no ritmo deles.
+3. **Aposente v1 quando a base de clientes migrar** — basta apagar os controllers v1 + os specs v1.
+
+> **Nos testes** os paths são gerados com o helper `v1()` de `test/helpers/app.ts` (ex: `v1('/auth/register')` → `/v1/auth/register`). Quando v2 chegar, é só criar um helper `v2()` análogo.
+
+### Health check fora do versionamento
+
+`GET /health` usa `@Controller({ path: 'health', version: VERSION_NEUTRAL })` — fica acessível em `/health` direto, sem `/v1`. Faz sentido pra load balancers e probes do k8s, que não devem conhecer a versão da API.
 
 ## Decisões de design
 
