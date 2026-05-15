@@ -1,98 +1,195 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# CardBoxd API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API estilo Letterboxd para jogos de tabuleiro e cartas. NestJS 11 + Prisma 7 + PostgreSQL.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Stack
 
-## Description
+- **NestJS 11** — framework Node.js
+- **Prisma 7** — ORM com adapter `@prisma/adapter-pg`
+- **PostgreSQL 16** — banco
+- **JWT** stateless (access 15min + refresh 7d) com `argon2` pra hash de senha
+- **`nestjs-cls`** (AsyncLocalStorage) — propaga `userId/ip/userAgent` da request até o `AuditService` sem poluir assinaturas
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Estrutura
 
-## Project setup
-
-```bash
-$ npm install
+```
+src/
+├── common/                    # decorators (@Public, @CurrentUser), tipos, CLS keys
+├── prisma/                    # PrismaService global (adapter-pg)
+├── modules/
+│   ├── audit/                 # AuditService global — log() lê contexto do CLS
+│   ├── auth/                  # JWT, JwtStrategy, JwtAuthGuard global, /auth/*
+│   └── users/                 # /users/me CRUD com soft delete
+├── app.module.ts              # ConfigModule + ClsModule + APP_GUARD
+└── main.ts                    # ValidationPipe global
+prisma/
+├── schema.prisma              # generator com moduleFormat="cjs"
+├── SCHEMA.md                  # docs detalhada de cada tabela
+└── migrations/
+test/
+├── helpers/app.ts             # createTestApp + truncateAll
+├── setup.ts                   # carrega .env e troca DATABASE_URL → TEST_DATABASE_URL
+├── jest-e2e.json              # config jest com moduleNameMapper pra .js → .ts
+├── app.e2e-spec.ts
+├── auth.e2e-spec.ts
+└── users.e2e-spec.ts
 ```
 
-## Compile and run the project
+## Setup inicial
+
+### 1. Dependências
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm install
 ```
 
-## Run tests
+O `postinstall` já roda `prisma generate`.
+
+### 2. PostgreSQL local
+
+Garanta que o Postgres está rodando em `localhost:5432`. Crie os 2 databases (dev e teste):
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+sudo -u postgres psql -c "CREATE DATABASE cardboxd;"
+sudo -u postgres psql -c "CREATE DATABASE cardboxd_test;"
 ```
 
-## Deployment
+### 3. Variáveis de ambiente
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Copie o template e edite com seus valores:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+cp .env.example .env
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Gere os secrets JWT:
 
-## Resources
+```bash
+openssl rand -hex 32   # JWT_ACCESS_SECRET
+openssl rand -hex 32   # JWT_REFRESH_SECRET
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+`.env` final tem:
+```
+DATABASE_URL="postgresql://postgres:<senha>@localhost:5432/cardboxd?schema=public"
+TEST_DATABASE_URL="postgresql://postgres:<senha>@localhost:5432/cardboxd_test?schema=public"
+JWT_ACCESS_SECRET="..."
+JWT_ACCESS_EXPIRES_IN="15m"
+JWT_REFRESH_SECRET="..."
+JWT_REFRESH_EXPIRES_IN="7d"
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### 4. Aplicar migrations
 
-## Support
+```bash
+npm run db:migrate         # cria tabelas no cardboxd
+npm run db:migrate:test    # cria tabelas no cardboxd_test
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Rodando
 
-## Stay in touch
+```bash
+npm run start:dev          # com watch
+npm run start              # sem watch
+npm run build              # build pra dist/
+npm run start:prod         # roda o build
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+API sobe em `http://localhost:3000`.
 
-## License
+## Testes
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Os testes e2e usam **`cardboxd_test`** (separado do BD de dev). Cada teste trunca todas as tabelas antes de rodar via `truncateAll()`.
+
+```bash
+npm run test:e2e           # todos os e2e
+npm run test               # unit tests (rootDir = src/)
+npm run test:cov           # com cobertura
+```
+
+> Os testes rodam em série (`maxWorkers: 1`) pra evitar conflito no banco.
+
+### Pré-requisitos pra rodar `test:e2e`
+
+1. Postgres rodando.
+2. `cardboxd_test` existe.
+3. `npm run db:migrate:test` aplicado.
+4. `TEST_DATABASE_URL` no `.env`.
+
+Se algum desses faltar, o teste falha cedo com mensagem explicativa.
+
+## Endpoints atuais
+
+Todas as rotas exigem JWT no header `Authorization: Bearer <token>`, exceto as marcadas com **`@Public()`**.
+
+### Auth
+
+| Método | Rota | Público | Body | Retorno |
+|---|---|---|---|---|
+| POST | `/auth/register` | sim | `{email, username, password, displayName}` | `{accessToken, refreshToken, tokenType, expiresIn}` |
+| POST | `/auth/login` | sim | `{email, password}` | mesmo do register |
+| POST | `/auth/refresh` | sim | `{refreshToken}` | novos tokens |
+| POST | `/auth/logout` | não | — | 204 (stateless: cliente descarta tokens) |
+
+### Users
+
+| Método | Rota | Body | Retorno |
+|---|---|---|---|
+| GET | `/users/me` | — | user autenticado (sem `passwordHash`) |
+| PATCH | `/users/me` | `{displayName?, bio?, avatarUrl?}` | user atualizado |
+| DELETE | `/users/me` | — | 204 (soft delete — seta `deletedAt`) |
+
+## Auditoria automática
+
+Toda mutação em `User` (CREATE/UPDATE/DELETE) cria uma linha em `AuditLog` com:
+- `userId` — autor da ação (próprio user no register, autenticado nas demais)
+- `ip` e `userAgent` — extraídos do request via CLS
+- `before` / `after` — snapshot JSON do estado, **sempre sem `passwordHash`**
+
+Para checar manualmente:
+
+```sql
+SELECT action, entity, "entityId", "userId", ip, "userAgent", "createdAt"
+FROM "AuditLog"
+ORDER BY "createdAt" DESC
+LIMIT 20;
+```
+
+## Smoke test manual
+
+Com o servidor rodando em `localhost:3000`:
+
+```bash
+# 1. Register
+TOKENS=$(curl -s -X POST http://localhost:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"a@a.com","username":"alice","password":"password123","displayName":"Alice"}')
+ACCESS=$(echo $TOKENS | jq -r .accessToken)
+
+# 2. /users/me (autenticado)
+curl -s http://localhost:3000/users/me -H "Authorization: Bearer $ACCESS" | jq
+
+# 3. Atualizar bio
+curl -s -X PATCH http://localhost:3000/users/me \
+  -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
+  -d '{"bio":"amo jogos"}' | jq
+
+# 4. Soft delete
+curl -i -X DELETE http://localhost:3000/users/me -H "Authorization: Bearer $ACCESS"
+```
+
+## Tooling
+
+```bash
+npm run lint               # eslint --fix em src/ e test/
+npm run format             # prettier em src/ e test/
+```
+
+## Decisões de design
+
+- **Soft delete** em entidades de domínio (`deletedAt`) — preserva histórico, não dispara `Cascade` de FKs.
+- **Refresh token stateless** — sem persistência. Logout é client-side. Janela máxima de comprometimento: 15min (TTL do access).
+- **JwtAuthGuard global** com `@Public()` opt-out — fail-safe (esquecer o decorator deixa a rota fechada, não aberta).
+- **Soft fail no AuditService** — falha de auditoria nunca derruba a request principal (try/catch + Logger.warn).
+- **`passwordHash` excluído explicitamente** em `toUserResponse()` — campos novos no schema não vazam por padrão.
+- **CLS via `nestjs-cls`** — escala pra próximos módulos (reviews, lists, comments) sem mudar assinaturas dos services.
