@@ -33,6 +33,8 @@ test/
 ├── app.e2e-spec.ts
 ├── auth.e2e-spec.ts
 └── users.e2e-spec.ts
+scripts/
+└── with-test-db.js            # roda `npx prisma <args>` contra TEST_DATABASE_URL
 ```
 
 ## Setup inicial
@@ -95,7 +97,24 @@ npm run build              # build pra dist/
 npm run start:prod         # roda o build
 ```
 
-API sobe em `http://localhost:3000`.
+API sobe em `http://localhost:8080` (porta configurável via `PORT` no `.env`).
+Ao subir, os logs mostram:
+
+```
+[Bootstrap] API rodando em:
+[Bootstrap]   - http://localhost:8080
+[Bootstrap]   - http://0.0.0.0:8080
+[Bootstrap] Swagger docs:
+[Bootstrap]   - http://localhost:8080/docs
+```
+
+### Swagger / OpenAPI
+
+Documentação interativa em **`http://localhost:8080/docs`**:
+
+- Agrupada por tags (`auth`, `users`).
+- DTOs documentados automaticamente — o plugin do `@nestjs/swagger` no `nest-cli.json` lê os decorators de `class-validator` e gera o schema sem precisar adicionar `@ApiProperty` em cada campo.
+- Botão **"Authorize"** no canto superior direito: cole o `accessToken` retornado pelo `/auth/login` pra testar rotas protegidas direto pela UI.
 
 ## Testes
 
@@ -157,33 +176,62 @@ LIMIT 20;
 
 ## Smoke test manual
 
-Com o servidor rodando em `localhost:3000`:
+Com o servidor rodando em `localhost:8080`:
 
 ```bash
 # 1. Register
-TOKENS=$(curl -s -X POST http://localhost:3000/auth/register \
+TOKENS=$(curl -s -X POST http://localhost:8080/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"a@a.com","username":"alice","password":"password123","displayName":"Alice"}')
 ACCESS=$(echo $TOKENS | jq -r .accessToken)
 
 # 2. /users/me (autenticado)
-curl -s http://localhost:3000/users/me -H "Authorization: Bearer $ACCESS" | jq
+curl -s http://localhost:8080/users/me -H "Authorization: Bearer $ACCESS" | jq
 
 # 3. Atualizar bio
-curl -s -X PATCH http://localhost:3000/users/me \
+curl -s -X PATCH http://localhost:8080/users/me \
   -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
   -d '{"bio":"amo jogos"}' | jq
 
 # 4. Soft delete
-curl -i -X DELETE http://localhost:3000/users/me -H "Authorization: Bearer $ACCESS"
+curl -i -X DELETE http://localhost:8080/users/me -H "Authorization: Bearer $ACCESS"
 ```
 
-## Tooling
+## Inspecionar o banco — Prisma Studio
 
 ```bash
-npm run lint               # eslint --fix em src/ e test/
-npm run format             # prettier em src/ e test/
+npm run db:studio          # BD dev (cardboxd) — porta 5555
+npm run db:studio:test     # BD de teste (cardboxd_test) — porta livre
 ```
+
+Pra rodar os dois ao mesmo tempo, mude a porta de um:
+
+```bash
+npm run db:studio:test -- -p 5556
+```
+
+> **Nota sobre o BD de teste após `npm run test:e2e`:** cada teste roda `truncateAll` no `beforeEach`, então o BD termina (quase) vazio dependendo de qual suite rodar por último. Se quiser inspecionar dados de uma suite específica, isole:
+>
+> ```bash
+> npm run test:e2e -- --testPathPatterns auth
+> npm run db:studio:test
+> ```
+>
+> O último teste da suite deixa seus dados pra você ver no Studio.
+
+## Scripts npm — referência rápida
+
+| Script | O que faz |
+|---|---|
+| `npm run start:dev` | sobe a API em modo watch |
+| `npm run build` / `start:prod` | build pra `dist/` e roda o build |
+| `npm run test:e2e` | testes e2e contra `cardboxd_test` |
+| `npm run db:migrate` / `:test` | aplica migrations no BD dev / de teste |
+| `npm run db:studio` / `:test` | abre Prisma Studio no BD dev / de teste |
+| `npm run lint` | eslint --fix em `src/` e `test/` |
+| `npm run format` | prettier em `src/` e `test/` |
+
+Os scripts `:test` usam o helper `scripts/with-test-db.js`, que carrega o `.env`, troca `DATABASE_URL` por `TEST_DATABASE_URL` e dispara o comando do Prisma com `spawn` (herda IO direto, sem buffering quebrado pra processos longos como o Studio).
 
 ## Decisões de design
 
