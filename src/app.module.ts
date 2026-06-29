@@ -8,6 +8,10 @@ import { CLS_IP, CLS_UA } from './common/cls/cls-keys';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
+import { GamesModule } from './modules/games/games.module';
+import { ListsModule } from './modules/lists/lists.module';
+import { PlaySessionsModule } from './modules/play-sessions/play-sessions.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -29,6 +33,10 @@ import { PrismaModule } from './prisma/prisma.module';
     AuditModule,
     UsersModule,
     AuthModule,
+    GamesModule,
+    ReviewsModule,
+    ListsModule,
+    PlaySessionsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],

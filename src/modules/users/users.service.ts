@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -101,6 +102,56 @@ export class UsersService {
       entityId: id,
       before: toUserResponse(before),
     });
+  }
+
+  // ---- Perfil público e relação social (follow) ---------------------------
+
+  async getPublicProfile(username: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { username, deletedAt: null },
+      include: { _count: { select: { followers: true, following: true } } },
+    });
+    if (!user) throw new NotFoundException('usuário não encontrado');
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      bio: user.bio,
+      avatarUrl: user.avatarUrl,
+      createdAt: user.createdAt,
+      followerCount: user._count.followers,
+      followingCount: user._count.following,
+    };
+  }
+
+  async follow(followerId: string, followingId: string): Promise<void> {
+    if (followerId === followingId) {
+      throw new BadRequestException('não é possível seguir a si mesmo');
+    }
+    const target = await this.prisma.user.findFirst({
+      where: { id: followingId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!target) throw new NotFoundException('usuário não encontrado');
+
+    await this.prisma.follow.upsert({
+      where: { followerId_followingId: { followerId, followingId } },
+      update: {},
+      create: { followerId, followingId },
+    });
+  }
+
+  async unfollow(followerId: string, followingId: string): Promise<void> {
+    await this.prisma.follow.deleteMany({
+      where: { followerId, followingId },
+    });
+  }
+
+  async isFollowing(followerId: string, followingId: string): Promise<boolean> {
+    const follow = await this.prisma.follow.findUnique({
+      where: { followerId_followingId: { followerId, followingId } },
+    });
+    return follow !== null;
   }
 
   private isUniqueViolation(err: unknown): boolean {
