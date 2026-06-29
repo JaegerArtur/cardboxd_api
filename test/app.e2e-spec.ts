@@ -1,29 +1,25 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
+import { type TestApp, createTestApp, truncateAll } from './helpers/app';
 
-describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+describe('Health (e2e)', () => {
+  let ctx: TestApp;
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+  });
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
+    await truncateAll(ctx.prisma);
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  afterAll(async () => {
+    await ctx.close();
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('GET /health responde { status: "ok" } sem versionamento', async () => {
+    const res = await request(ctx.app.getHttpServer())
+      .get('/health')
+      .expect(200);
+    expect(res.body).toEqual({ status: 'ok' });
   });
 });

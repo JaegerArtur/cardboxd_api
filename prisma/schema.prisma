@@ -1,0 +1,284 @@
+// CardBoxd — Letterboxd-style API for board games and card games
+// Schema docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+// Enums
+// =============================================================================
+
+enum GameType {
+  BOARDGAME
+  CARDGAME
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum LikeTargetType {
+  REVIEW
+  LIST
+  COMMENT
+}
+
+enum CommentTargetType {
+  REVIEW
+  LIST
+}
+
+// =============================================================================
+// Core domain
+// =============================================================================
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  username     String    @unique
+  passwordHash String
+  displayName  String
+  bio          String?
+  avatarUrl    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  reviews            Review[]
+  playSessions       PlaySession[]
+  playParticipations PlaySessionParticipant[]
+  lists              GameList[]
+  likes              Like[]
+  comments           Comment[]
+  following          Follow[]                 @relation("UserFollowing")
+  followers          Follow[]                 @relation("UserFollowers")
+  auditLogs          AuditLog[]
+
+  @@index([deletedAt])
+}
+
+model Game {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String
+  type            GameType
+  description     String?
+  coverUrl        String?
+  releaseYear     Int?
+  minPlayers      Int?
+  maxPlayers      Int?
+  playTimeMinutes Int?
+  publisher       String?
+  designer        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  reviews      Review[]
+  playSessions PlaySession[]
+  listItems    GameListItem[]
+  tags         GameTag[]
+
+  @@index([type])
+  @@index([title])
+  @@index([deletedAt])
+}
+
+model Tag {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique
+  slug      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  games GameTag[]
+}
+
+model GameTag {
+  gameId String @db.Uuid
+  tagId  String @db.Uuid
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@id([gameId, tagId])
+  @@index([tagId])
+}
+
+// =============================================================================
+// Reviews & play logs
+// =============================================================================
+
+model Review {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  gameId    String    @db.Uuid
+  rating    Int // 0-10, representing 0-5 stars in half-point increments
+  content   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, createdAt])
+  @@index([userId, createdAt])
+  @@index([deletedAt])
+}
+
+model PlaySession {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
+  gameId          String    @db.Uuid
+  playedAt        DateTime
+  durationMinutes Int?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game         Game                     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  participants PlaySessionParticipant[]
+
+  @@index([userId, playedAt])
+  @@index([gameId, playedAt])
+  @@index([deletedAt])
+}
+
+model PlaySessionParticipant {
+  id          String  @id @default(uuid()) @db.Uuid
+  sessionId   String  @db.Uuid
+  userId      String? @db.Uuid
+  displayName String
+  score       Int?
+  isWinner    Boolean @default(false)
+
+  session PlaySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+  @@index([userId])
+}
+
+// =============================================================================
+// Lists
+// =============================================================================
+
+model GameList {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  title       String
+  description String?
+  isRanked    Boolean   @default(false)
+  isPublic    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items GameListItem[]
+
+  @@index([userId, createdAt])
+  @@index([deletedAt])
+}
+
+model GameListItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  listId    String   @db.Uuid
+  gameId    String   @db.Uuid
+  position  Int?
+  note      String?
+  createdAt DateTime @default(now())
+
+  list GameList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  game Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, gameId])
+  @@index([gameId])
+}
+
+// =============================================================================
+// Social
+// =============================================================================
+
+model Follow {
+  followerId  String   @db.Uuid
+  followingId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+}
+
+model Like {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @db.Uuid
+  targetType LikeTargetType
+  targetId   String         @db.Uuid
+  createdAt  DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+}
+
+model Comment {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @db.Uuid
+  targetType      CommentTargetType
+  targetId        String            @db.Uuid
+  content         String
+  parentCommentId String?           @db.Uuid
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?
+
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: SetNull)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([targetType, targetId, createdAt])
+  @@index([userId, createdAt])
+  @@index([parentCommentId])
+  @@index([deletedAt])
+}
+
+// =============================================================================
+// Audit
+// =============================================================================
+
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String?     @db.Uuid
+  action    AuditAction
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
