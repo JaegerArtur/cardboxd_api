@@ -40,13 +40,41 @@ export class GamesService {
       this.prisma.game.count({ where }),
     ]);
 
+    const summaries = await this.ratingSummaries(games.map((g) => g.id));
+
     return {
-      data: games.map(toGameResponse),
+      data: games.map((g) => toGameResponse(g, summaries.get(g.id))),
       page,
       limit,
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
     };
+  }
+
+  /** Média (0-10) e contagem de reviews por jogo, em uma só query. */
+  private async ratingSummaries(
+    gameIds: string[],
+  ): Promise<Map<string, { averageRating: number | null; reviewCount: number }>> {
+    const map = new Map<
+      string,
+      { averageRating: number | null; reviewCount: number }
+    >();
+    if (gameIds.length === 0) return map;
+
+    const grouped = await this.prisma.review.groupBy({
+      by: ['gameId'],
+      where: { gameId: { in: gameIds }, deletedAt: null },
+      _avg: { rating: true },
+      _count: true,
+    });
+    for (const row of grouped) {
+      map.set(row.gameId, {
+        averageRating:
+          row._avg.rating != null ? Math.round(row._avg.rating * 10) / 10 : null,
+        reviewCount: row._count,
+      });
+    }
+    return map;
   }
 
   /** Detalhe de um jogo do catálogo (SPEC-0002 RF-2.5). Público. */
@@ -56,6 +84,7 @@ export class GamesService {
       include: { tags: { include: { tag: true } } },
     });
     if (!game) throw new NotFoundException('jogo não encontrado');
-    return toGameResponse(game);
+    const summaries = await this.ratingSummaries([game.id]);
+    return toGameResponse(game, summaries.get(game.id));
   }
 }

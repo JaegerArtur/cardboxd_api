@@ -12,7 +12,15 @@ export interface GameTagResponse {
 /** Jogo exposto na API — omite o controle interno de soft delete. */
 export type GameResponse = Omit<Game, 'deletedAt'> & {
   tags: GameTagResponse[];
+  /** Média das notas na escala 0-10 (null se não houver avaliações). */
+  averageRating: number | null;
+  reviewCount: number;
 };
+
+export interface GameRatingSummary {
+  averageRating: number | null;
+  reviewCount: number;
+}
 
 /** Página de resultados da listagem geral. */
 export interface PaginatedGames {
@@ -27,7 +35,10 @@ type GameWithTags = Game & {
   tags: (GameTag & { tag: Tag })[];
 };
 
-export function toGameResponse(game: GameWithTags): GameResponse {
+export function toGameResponse(
+  game: GameWithTags,
+  summary?: GameRatingSummary,
+): GameResponse {
   return {
     id: game.id,
     title: game.title,
@@ -43,5 +54,7 @@ export function toGameResponse(game: GameWithTags): GameResponse {
     createdAt: game.createdAt,
     updatedAt: game.updatedAt,
     tags: game.tags.map((gt) => ({ name: gt.tag.name, slug: gt.tag.slug })),
+    averageRating: summary?.averageRating ?? null,
+    reviewCount: summary?.reviewCount ?? 0,
   };
 }
