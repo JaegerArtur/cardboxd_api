@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { ListGamesDto } from './dto/list-games.dto';
 import {
+  type GameResponse,
   type PaginatedGames,
   toGameResponse,
 } from './dto/game-response.dto';
@@ -46,5 +47,15 @@ export class GamesService {
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
     };
+  }
+
+  /** Detalhe de um jogo do catálogo (SPEC-0002 RF-2.5). Público. */
+  async findById(id: string): Promise<GameResponse> {
+    const game = await this.prisma.game.findFirst({
+      where: { id, deletedAt: null },
+      include: { tags: { include: { tag: true } } },
+    });
+    if (!game) throw new NotFoundException('jogo não encontrado');
+    return toGameResponse(game);
   }
 }

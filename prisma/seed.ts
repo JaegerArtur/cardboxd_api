@@ -43,11 +43,6 @@ interface SeedGame {
   tags: string[]; // slugs
 }
 
-function cover(title: string): string {
-  const label = encodeURIComponent(title);
-  return `https://placehold.co/400x600/1f2421/e8e2d0?text=${label}`;
-}
-
 const GAMES: SeedGame[] = [
   {
     title: 'Catan',
@@ -290,7 +285,7 @@ async function main(): Promise<void> {
         title: game.title,
         type: game.type,
         description: game.description,
-        coverUrl: cover(game.title),
+        coverUrl: null,
         releaseYear: game.releaseYear,
         minPlayers: game.minPlayers,
         maxPlayers: game.maxPlayers,
@@ -308,6 +303,16 @@ async function main(): Promise<void> {
   }
 
   console.log(`Jogos criados: ${created} | já existentes: ${skipped}`);
+
+  // Limpa capas-placeholder antigas (placehold.co com o título escrito na
+  // imagem). Sem capa real, o frontend mostra o fallback com ícone.
+  const cleaned = await prisma.game.updateMany({
+    where: { coverUrl: { contains: 'placehold.co' } },
+    data: { coverUrl: null },
+  });
+  if (cleaned.count > 0) {
+    console.log(`Capas-placeholder removidas: ${cleaned.count}`);
+  }
 }
 
 main()
